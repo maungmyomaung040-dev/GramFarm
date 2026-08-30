@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>GRAM</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: radial-gradient(ellipse at 50% 25%, #0d1b3d 0%, #050912 55%, #020308 100%);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 40px 20px;
+    position: relative;
+  }
+
+  .balance-badge {
+    position: absolute;
+    top: 18px;
+    left: 18px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(15,25,50,0.7);
+    border: 1px solid rgba(80,140,255,0.35);
+    border-radius: 20px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #eaf2ff;
+    z-index: 5;
+  }
+  .balance-badge svg { width: 15px; height: 15px; }
+
+  .speed-badge {
+    position: absolute;
+    top: 56px;
+    left: 18px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(15,25,50,0.7);
+    border: 1px solid rgba(80,140,255,0.25);
+    border-radius: 20px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #9fb6da;
+    z-index: 5;
+  }
+
+  .withdraw-badge {
+    position: absolute;
+    top: 18px;
+    right: 18px;
+    background: rgba(15,25,50,0.7);
+    border: 1px solid rgba(80,140,255,0.35);
+    border-radius: 20px;
+    padding: 7px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #eaf2ff;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    z-index: 5;
+  }
+  .withdraw-badge:active { transform: scale(0.96); }
+
+  .side-actions {
+    position: absolute;
+    top: 56px;
+    right: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 5;
+  }
+  .side-actions .action-btn {
+    background: rgba(15,25,50,0.7);
+    border: 1px solid rgba(80,140,255,0.25);
+    border-radius: 20px;
+    padding: 7px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #9fb6da;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    text-align: center;
+  }
+  .side-actions .action-btn:active { transform: scale(0.96); }
+
+  .withdraw-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(2,4,10,0.75);
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    padding: 20px;
+  }
+  .withdraw-overlay.visible { display: flex; }
+
+  .withdraw-panel {
+    width: 100%;
+    max-width: 340px;
+    background: #0a1330;
+    border: 1px solid rgba(80,140,255,0.35);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 0 30px rgba(60,140,255,0.3);
+  }
+  .withdraw-panel h3 {
+    margin: 0 0 14px;
+    font-size: 16px;
+    font-weight: 700;
+    color: #eaf2ff;
+    letter-spacing: 0.5px;
+  }
+  .withdraw-min {
+    font-size: 12px;
+    color: #6fc3ff;
+    margin-bottom: 14px;
+    letter-spacing: 0.3px;
+  }
+  .withdraw-panel label {
+    display: block;
+    font-size: 11px;
+    color: #7d95c0;
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+    margin-top: 12px;
+  }
+  .withdraw-panel input {
+    width: 100%;
+    padding: 11px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(80,140,255,0.35);
+    background: rgba(20,35,70,0.6);
+    color: #fff;
+    font-size: 13px;
+    outline: none;
+  }
+  .withdraw-panel input::placeholder { color: #56668c; }
+  .withdraw-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+  }
+  .withdraw-toast {
+    font-size: 12px;
+    color: #ff8a8a;
+    text-align: center;
+    margin-top: 10px;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    height: 16px;
+  }
+  .withdraw-toast.show { opacity: 1; }
+
+  .global-toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15,25,50,0.9);
+    border: 1px solid rgba(80,140,255,0.35);
+    border-radius: 20px;
+    padding: 10px 18px;
+    font-size: 13px;
+    color: #eaf2ff;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+    z-index: 30;
+  }
+  .global-toast.show { opacity: 1; }
+  .withdraw-actions button {
+    flex: 1;
+    padding: 12px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+  }
+  .withdraw-cancel {
+    background: rgba(20,35,70,0.6);
+    border: 1px solid rgba(80,140,255,0.25);
+    color: #9fb6da;
+  }
+  .withdraw-submit {
+    background: linear-gradient(180deg, #2a68d6, #123a80);
+    border: 1px solid #5fa8ff;
+    color: #fff;
+  }
+
+  .invite-link-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(20,35,70,0.6);
+    border: 1px solid rgba(80,140,255,0.35);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-top: 6px;
+  }
+  .invite-link-row span {
+    flex: 1;
+    font-size: 12px;
+    color: #cdd9f0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .copy-btn {
+    background: linear-gradient(180deg, #2a68d6, #123a80);
+    border: 1px solid #5fa8ff;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .copy-btn:active { transform: scale(0.96); }
+  .invite-note {
+    margin-top: 16px;
+    font-size: 13px;
+    color: #6fc3ff;
+    text-align: center;
+    letter-spacing: 0.3px;
+  }
+
+  .task-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: rgba(20,35,70,0.6);
+    border: 1px solid rgba(80,140,255,0.25);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-top: 12px;
+  }
+  .task-row:first-of-type { margin-top: 6px; }
+  .task-info { flex: 1; }
+  .task-title { font-size: 13px; font-weight: 700; color: #eaf2ff; }
+  .task-reward { font-size: 12px; color: #6fc3ff; margin-top: 3px; }
+  .task-btn {
+    background: linear-gradient(180deg, #2a68d6, #123a80);
+    border: 1px solid #5fa8ff;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 8px 14px;
+    border-radius: 10px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .task-btn:active { transform: scale(0.96); }
+  .task-btn.claimed {
+    background: rgba(30,40,60,0.6);
+    border: 1px solid rgba(80,140,255,0.2);
+    color: #6fcf97;
+    cursor: default;
+  }
+
+  .screen { display: none; flex-direction: column; align-items: center; width: 100%; max-width: 380px; }
+  .screen.visible { display: flex; }
+
+  /* ---------- idle screen ---------- */
+  .coin-stage {
+    position: relative;
+    width: 220px;
+    height: 220px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 40px;
+  }
+  .ring { position: absolute; border-radius: 50%; border: 1px solid rgba(80,150,255,0.12); }
+  .ring.r1 { width: 100%; height: 100%; }
+  .ring.r2 { width: 84%; height: 84%; }
+  .coin {
+    width: 175px; height: 175px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #2f6fdb, #0a1730 75%);
+    border: 5px solid #4a8fe8;
+    box-shadow: 0 0 40px rgba(60,140,255,0.65), inset 0 0 30px rgba(0,0,0,0.5);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .coin svg { width: 76px; height: 76px; filter: drop-shadow(0 0 8px rgba(255,255,255,0.8)); }
+  .gram-title {
+    font-size: 28px; font-weight: 700; letter-spacing: 4px; color: #dfe9f7;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.6); margin-top: 16px;
+  }
+
+  /* ---------- shared button ---------- */
+  .mine-btn {
+    margin-top: 34px; width: 100%; padding: 16px; border-radius: 16px;
+    border: 1px solid #5fa8ff; background: linear-gradient(180deg, #2a68d6, #123a80);
+    color: #fff; font-size: 17px; font-weight: 700; letter-spacing: 1px;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    box-shadow: 0 0 25px rgba(60,140,255,0.55); cursor: pointer;
+  }
+  .mine-btn:active { transform: scale(0.97); }
+
+  .spinner {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- mining screen ---------- */
+  .mining-label {
+    font-size: 19px; font-weight: 600; color: #6fc3ff; letter-spacing: 1px;
+    margin-top: 6px;
+  }
+
+  .progress-stage {
+    position: relative; width: 195px; height: 195px;
+    display: flex; align-items: center; justify-content: center;
+    margin-top: 20px;
+  }
+  .progress-ring { position: absolute; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .progress-ring circle { fill: none; stroke-width: 6; }
+  .progress-ring .bg { stroke: rgba(80,150,255,0.15); }
+  .progress-ring .fg {
+    stroke: #3fa8ff; stroke-linecap: round;
+    stroke-dasharray: 691; stroke-dashoffset: 0;
+    filter: drop-shadow(0 0 8px rgba(60,160,255,0.9));
+    animation: rotateRing 2.6s linear infinite;
+    transform-origin: 50% 50%;
+  }
+  @keyframes rotateRing { to { transform: rotate(360deg); } }
+
+  .scan-ring {
+    position: absolute; width: 76%; height: 76%;
+    border-radius: 50%;
+    border: 1px dashed rgba(120,190,255,0.5);
+    animation: rotateRing 4s linear infinite reverse;
+  }
+
+  .core {
+    position: relative; width: 108px; height: 108px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #2f6fdb, #0a1730 75%);
+    border: 3px solid #4a8fe8;
+    display: flex; align-items: center; justify-content: center;
+    animation: coreGlow 1.6s ease-in-out infinite;
+  }
+  .core svg { width: 48px; height: 48px; filter: drop-shadow(0 0 8px rgba(255,255,255,0.85)); }
+  @keyframes coreGlow {
+    0%, 100% {
+      box-shadow: 0 0 25px rgba(60,150,255,0.55), inset 0 0 18px rgba(0,0,0,0.4);
+      transform: scale(1);
+    }
+    50% {
+      box-shadow: 0 0 45px rgba(80,180,255,0.9), inset 0 0 18px rgba(0,0,0,0.35);
+      transform: scale(1.05);
+    }
+  }
+
+  .particles { position: absolute; width: 100%; height: 100%; }
+  .particle {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 4px; height: 4px;
+    border-radius: 50%;
+    background: #7fd4ff;
+    box-shadow: 0 0 6px rgba(120,210,255,0.9);
+    opacity: 0;
+    animation: floatParticle 2.4s ease-in infinite;
+  }
+  @keyframes floatParticle {
+    0%   { opacity: 0; transform: translate(-50%,-50%) rotate(var(--ang)) translateY(0) scale(0.6); }
+    15%  { opacity: 1; }
+    80%  { opacity: 0.7; }
+    100% { opacity: 0; transform: translate(-50%,-50%) rotate(var(--ang)) translateY(-95px) scale(1); }
+  }
+
+  .progress-caption {
+    margin-top: 18px; font-size: 13px; color: #9fb6da; letter-spacing: 0.5px;
+  }
+
+  .stats-row {
+    display: flex; width: 100%; margin-top: 24px;
+    background: rgba(15,25,50,0.55); border: 1px solid rgba(80,140,255,0.25);
+    border-radius: 14px; padding: 14px 0;
+  }
+  .stat { flex: 1; text-align: center; border-right: 1px solid rgba(80,140,255,0.2); }
+  .stat:last-child { border-right: none; }
+  .stat .icon { color: #4fc3ff; font-size: 15px; margin-bottom: 4px; }
+  .stat .label { font-size: 11px; color: #7d95c0; letter-spacing: 0.5px; }
+  .stat .value { font-size: 14px; font-weight: 700; margin-top: 4px; color: #eaf2ff; }
+
+  /* ---------- claim + status ---------- */
+  .claim-btn {
+    margin-top: 44px; width: 100%; padding: 15px; border-radius: 16px;
+    border: 1px solid #6fe0a0; background: linear-gradient(180deg, #1f9d5c, #0f5c34);
+    color: #fff; font-size: 16px; font-weight: 700; letter-spacing: 1px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    box-shadow: 0 0 22px rgba(50,220,140,0.5); cursor: pointer;
+  }
+  .claim-btn:active { transform: scale(0.97); }
+  .claim-btn.disabled {
+    background: linear-gradient(180deg, #2c2f3a, #14161d);
+    border-color: #3a3f4d; box-shadow: none; color: #7a8090; cursor: default;
+  }
+
+  .status-pill {
+    margin-top: 10px; width: 100%; padding: 14px; border-radius: 16px;
+    border: 1px solid rgba(80,140,255,0.3); background: rgba(20,35,70,0.55);
+    color: #9fb6da; font-size: 15px; font-weight: 600; letter-spacing: 1px;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+  }
+
+  .claim-toast {
+    margin-top: 10px;
+    font-size: 12px;
+    color: #ff8a8a;
+    text-align: center;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    height: 16px;
+  }
+  .claim-toast.show { opacity: 1; }
+
+  .dev-btn {
+    margin-top: 14px;
+    width: 100%;
+    padding: 12px;
+    border-radius: 14px;
+    border: 1px solid rgba(80,140,255,0.25);
+    background: rgba(20,35,70,0.5);
+    color: #7d95c0;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .dev-btn:active { transform: scale(0.97); }
+</style>
+</head>
+<body>
+
+<div class="balance-badge">
+  <svg viewBox="0 0 100 100"><path d="M20 30 L80 30 L54 42 L54 75 L46 75 L46 42 Z" fill="#4fc3ff"/></svg>
+  <span id="balance-value">0.0000000 GRAM</span>
+</div>
+
+<div class="speed-badge">
+  <span>⚡ Speed:</span>
+  <span id="speed-badge-value">10 G/h</span>
+</div>
+
+<div class="withdraw-badge" id="withdraw-open-btn">WITHDRAW</div>
+
+<div class="side-actions">
+  <div class="action-btn" id="invite-btn">INVITE</div>
+  <div class="action-btn" id="tasks-btn">TASKS</div>
+</div>
+
+<div class="withdraw-overlay" id="invite-overlay">
+  <div class="withdraw-panel">
+    <h3>Invite friends</h3>
+
+    <label>Your invite link</label>
+    <div class="invite-link-row">
+      <span id="invite-link-text">https://t.me/minegramtoearn_bot?start=USER123</span>
+      <button class="copy-btn" id="copy-link-btn">Copy</button>
+    </div>
+
+    <div class="invite-note">Earn 5% GRAM from every friend you invite</div>
+
+    <div class="withdraw-actions">
+      <button class="withdraw-cancel" id="invite-close-btn" style="flex:1;">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="withdraw-overlay" id="tasks-overlay">
+  <div class="withdraw-panel">
+    <h3>Tasks</h3>
+
+    <div class="task-row" data-task="channel">
+      <div class="task-info">
+        <div class="task-title">Join Channel</div>
+        <div class="task-reward">+2 G/h</div>
+      </div>
+      <button class="task-btn" data-link="https://t.me/minegramtoearn" data-task-btn="channel">Join</button>
+    </div>
+
+    <div class="task-row" data-task="payout">
+      <div class="task-info">
+        <div class="task-title">Join Payout Channel</div>
+        <div class="task-reward">+2 G/h</div>
+      </div>
+      <button class="task-btn" data-link="https://t.me/minegramtoearnnn" data-task-btn="payout">Join</button>
+    </div>
+
+    <div class="task-row" data-task="group">
+      <div class="task-info">
+        <div class="task-title">Join Group</div>
+        <div class="task-reward">+2 G/h</div>
+      </div>
+      <button class="task-btn" data-link="https://t.me/minegramtoearn" data-task-btn="group">Join</button>
+    </div>
+
+    <div class="invite-note" id="add-tasks-btn" style="cursor:pointer;">+ Add Tasks</div>
+
+    <div class="withdraw-actions">
+      <button class="withdraw-cancel" id="tasks-close-btn" style="flex:1;">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="withdraw-overlay" id="withdraw-overlay">
+  <div class="withdraw-panel">
+    <h3>Withdraw GRAM</h3>
+    <div class="withdraw-min">Minimum withdraw amount 0.01 GRAM</div>
+
+    <label>Gram/Ton Address</label>
+    <input type="text" id="wd-address" placeholder="Enter your Gram/Ton wallet address">
+
+    <label>Memo</label>
+    <input type="text" id="wd-memo" placeholder="Enter memo (if required)">
+
+    <label>Amount</label>
+    <input type="text" id="wd-amount" placeholder="0.00">
+
+    <div class="withdraw-actions">
+      <button class="withdraw-cancel" id="wd-cancel">Cancel</button>
+      <button class="withdraw-submit" id="wd-submit">Submit</button>
+    </div>
+    <div class="withdraw-toast" id="withdraw-toast"></div>
+  </div>
+</div>
+
+<!-- ===== idle screen ===== -->
+<div class="screen visible" id="screen-idle">
+  <div class="coin-stage">
+    <div class="ring r1"></div>
+    <div class="ring r2"></div>
+    <div class="coin">
+      <svg viewBox="0 0 100 100"><path d="M20 30 L80 30 L54 42 L54 75 L46 75 L46 42 Z" fill="#fff"/></svg>
+    </div>
+  </div>
+  <div class="gram-title">GRAM</div>
+
+  <button class="mine-btn" id="start-btn">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2">
+      <path d="M2 22 L10 14 M14 2 L22 10 L14 18 L8 12 Z" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span>START MINING</span>
+  </button>
+</div>
+
+<!-- ===== mining screen ===== -->
+<div class="screen" id="screen-mining">
+  <div class="mining-label">MINING...</div>
+
+  <div class="progress-stage">
+    <svg class="progress-ring" viewBox="0 0 230 230">
+      <circle class="bg" cx="115" cy="115" r="110"></circle>
+      <circle class="fg" cx="115" cy="115" r="110"></circle>
+    </svg>
+    <div class="scan-ring"></div>
+    <div class="particles">
+      <div class="particle" style="--ang:0deg; animation-delay:0s;"></div>
+      <div class="particle" style="--ang:45deg; animation-delay:0.3s;"></div>
+      <div class="particle" style="--ang:90deg; animation-delay:0.6s;"></div>
+      <div class="particle" style="--ang:135deg; animation-delay:0.9s;"></div>
+      <div class="particle" style="--ang:180deg; animation-delay:1.2s;"></div>
+      <div class="particle" style="--ang:225deg; animation-delay:1.5s;"></div>
+      <div class="particle" style="--ang:270deg; animation-delay:1.8s;"></div>
+      <div class="particle" style="--ang:315deg; animation-delay:2.1s;"></div>
+    </div>
+    <div class="core">
+      <svg viewBox="0 0 100 100"><path d="M20 30 L80 30 L54 42 L54 75 L46 75 L46 42 Z" fill="#fff"/></svg>
+    </div>
+  </div>
+
+  <div class="progress-caption">Mining in progress...</div>
+
+  <div class="stats-row">
+    <div class="stat">
+      <div class="icon">⚡</div>
+      <div class="label">SPEED</div>
+      <div class="value" id="speed-value">10 G/h</div>
+    </div>
+    <div class="stat">
+      <div class="icon">⏱</div>
+      <div class="label">PER DAY</div>
+      <div class="value" id="perday-value">0.00432 GRAM</div>
+    </div>
+    <div class="stat">
+      <div class="icon">◈</div>
+      <div class="label">EARNED</div>
+      <div class="value" id="earned-value">0.0000</div>
+    </div>
+  </div>
+
+  <button class="claim-btn disabled" id="claim-btn">
+    <span id="claim-label">CLAIM</span>
+  </button>
+  <div class="claim-toast" id="claim-toast">minium claim 0.001</div>
+
+  <div class="status-pill">
+    <span>MINING...</span>
+    <div class="spinner"></div>
+  </div>
+
+  <div class="dev-btn" id="dev-btn">
+    <span>👤</span>
+    <span>App Developer</span>
+  </div>
+</div>
+
+<div class="global-toast" id="global-toast"></div>
+
+<script>
+  const startBtn = document.getElementById('start-btn');
+  const claimBtn = document.getElementById('claim-btn');
+  const claimLabel = document.getElementById('claim-label');
+  const earnedEl = document.getElementById('earned-value');
+  const balanceEl = document.getElementById('balance-value');
+  const speedEl = document.getElementById('speed-value');
+  const perDayEl = document.getElementById('perday-value');
+  const idleScreen = document.getElementById('screen-idle');
+  const miningScreen = document.getElementById('screen-mining');
+
+  const claimToast = document.getElementById('claim-toast');
+  const withdrawOpenBtn = document.getElementById('withdraw-open-btn');
+  const withdrawOverlay = document.getElementById('withdraw-overlay');
+  const wdCancel = document.getElementById('wd-cancel');
+  const wdSubmit = document.getElementById('wd-submit');
+  const wdAddress = document.getElementById('wd-address');
+  const wdMemo = document.getElementById('wd-memo');
+  const wdAmount = document.getElementById('wd-amount');
+
+  const CLAIM_THRESHOLD = 0.001;
+  const WITHDRAW_MIN = 0.01;
+  const BASE_SPEED = 10; // G/h
+  let earned = 0;
+  let balance = 0;
+  let speed = BASE_SPEED;
+  let miningStarted = false;
+  let accrualStart = null;
+  let toastTimer = null;
+
+  // ---- safe local storage helpers (falls back to memory if unavailable) ----
+  const memoryStore = {};
+  function storeGet(key) {
+    try { return localStorage.getItem(key); } catch (e) { return memoryStore[key] ?? null; }
+  }
+  function storeSet(key, val) {
+    try { localStorage.setItem(key, val); } catch (e) { memoryStore[key] = val; }
+  }
+
+  function ratePerSecond() { return speed * 0.000000002; }
+  function perDayAmount() { return speed * 0.0001728; }
+
+  const speedBadgeEl = document.getElementById('speed-badge-value');
+
+  function refreshSpeedDisplay() {
+    speedEl.textContent = speed + ' G/h';
+    perDayEl.textContent = Number(perDayAmount().toFixed(7)) + ' GRAM';
+    speedBadgeEl.textContent = speed + ' G/h';
+  }
+
+  function updateClaimState() {
+    if (earned >= CLAIM_THRESHOLD) {
+      claimBtn.classList.remove('disabled');
+      claimLabel.textContent = 'CLAIM ' + earned.toFixed(7) + ' GRAM';
+    } else {
+      claimBtn.classList.add('disabled');
+      claimLabel.textContent = 'CLAIM';
+    }
+  }
+
+  function persistBalance() {
+    storeSet('gram_balance', balance.toString());
+  }
+
+  function computeEarned() {
+    if (!accrualStart) return 0;
+    const elapsedSec = (Date.now() - accrualStart) / 1000;
+    return Math.max(0, elapsedSec) * ratePerSecond();
+  }
+
+  function tickMining() {
+    earned = computeEarned();
+    earnedEl.textContent = earned.toFixed(7);
+    updateClaimState();
+  }
+
+  function beginMiningLoop() {
+    tickMining();
+    setInterval(tickMining, 1000);
+  }
+
+  startBtn.addEventListener('click', () => {
+    if (miningStarted) return;
+    miningStarted = true;
+    accrualStart = Date.now();
+    storeSet('gram_mining_active', '1');
+    storeSet('gram_accrual_start', String(accrualStart));
+
+    idleScreen.classList.remove('visible');
+    miningScreen.classList.add('visible');
+    refreshSpeedDisplay();
+    beginMiningLoop();
+  });
+
+  claimBtn.addEventListener('click', () => {
+    if (earned < CLAIM_THRESHOLD) {
+      claimToast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => claimToast.classList.remove('show'), 2000);
+      return;
+    }
+    balance += earned;
+    balanceEl.textContent = balance.toFixed(7) + ' GRAM';
+    persistBalance();
+
+    accrualStart = Date.now();
+    storeSet('gram_accrual_start', String(accrualStart));
+    earned = 0;
+    earnedEl.textContent = earned.toFixed(7);
+    updateClaimState();
+  });
+
+  withdrawOpenBtn.addEventListener('click', () => {
+    withdrawOverlay.classList.add('visible');
+  });
+
+  wdCancel.addEventListener('click', () => {
+    withdrawOverlay.classList.remove('visible');
+  });
+
+  const withdrawToast = document.getElementById('withdraw-toast');
+  const inviteBtn = document.getElementById('invite-btn');
+  const tasksBtn = document.getElementById('tasks-btn');
+  let wdToastTimer = null;
+
+  function showWithdrawToast(msg) {
+    withdrawToast.textContent = msg;
+    withdrawToast.classList.add('show');
+    clearTimeout(wdToastTimer);
+    wdToastTimer = setTimeout(() => withdrawToast.classList.remove('show'), 2000);
+  }
+
+  // ---- Telegram bot notification on withdraw ----
+  const BOT_TOKEN = '8834497905:AAGVIWuz_YdgMP7VmMZniHrxkwWd3Vk8zPU';
+  const NOTIFY_CHAT_ID = '5677294498';
+
+  function getTelegramUsername() {
+    try {
+      const u = window.Telegram && window.Telegram.WebApp &&
+                window.Telegram.WebApp.initDataUnsafe &&
+                window.Telegram.WebApp.initDataUnsafe.user;
+      if (u && u.username) return '@' + u.username;
+      if (u && u.first_name) return u.first_name;
+    } catch (e) {}
+    return 'Guest';
+  }
+
+  function sendWithdrawNotification(address, memo, amount) {
+    const username = getTelegramUsername();
+    const text =
+      'New Withdraw Request\n' +
+      'Username: ' + username + '\n' +
+      'Address: ' + address + '\n' +
+      'Memo: ' + (memo || '-') + '\n' +
+      'Amount: ' + amount + ' GRAM';
+
+    fetch('https://api.telegram.org/bot' + BOT_TOKEN + '/sendMessage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: NOTIFY_CHAT_ID, text: text })
+    }).catch(() => { /* notification failure should not block the user */ });
+  }
+
+  wdSubmit.addEventListener('click', () => {
+    const amt = parseFloat(wdAmount.value);
+    if (!wdAddress.value.trim()) {
+      showWithdrawToast('Enter your Gram/Ton address');
+      return;
+    }
+    if (isNaN(amt) || amt < WITHDRAW_MIN) {
+      showWithdrawToast('minium withdraw 0.01');
+      return;
+    }
+    if (amt > balance) {
+      showWithdrawToast('Insufficient GRAM balance');
+      return;
+    }
+    balance -= amt;
+    balanceEl.textContent = balance.toFixed(7) + ' GRAM';
+    persistBalance();
+    sendWithdrawNotification(wdAddress.value.trim(), wdMemo.value.trim(), amt);
+    withdrawOverlay.classList.remove('visible');
+    wdAddress.value = '';
+    wdMemo.value = '';
+    wdAmount.value = '';
+  });
+
+  const globalToast = document.getElementById('global-toast');
+  let gToastTimer = null;
+  function showGlobalToast(msg) {
+    globalToast.textContent = msg;
+    globalToast.classList.add('show');
+    clearTimeout(gToastTimer);
+    gToastTimer = setTimeout(() => globalToast.classList.remove('show'), 2000);
+  }
+
+  const inviteOverlay = document.getElementById('invite-overlay');
+  const inviteCloseBtn = document.getElementById('invite-close-btn');
+  const copyLinkBtn = document.getElementById('copy-link-btn');
+  const inviteLinkText = document.getElementById('invite-link-text');
+
+  inviteBtn.addEventListener('click', () => {
+    inviteOverlay.classList.add('visible');
+  });
+
+  inviteCloseBtn.addEventListener('click', () => {
+    inviteOverlay.classList.remove('visible');
+  });
+
+  copyLinkBtn.addEventListener('click', () => {
+    const text = inviteLinkText.textContent;
+
+    function fallbackCopy() {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      ta.style.left = '-1000px';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try {
+        document.execCommand('copy');
+        copyLinkBtn.textContent = 'Copied';
+      } catch (err) {
+        showGlobalToast('Could not copy link');
+      }
+      document.body.removeChild(ta);
+      setTimeout(() => { copyLinkBtn.textContent = 'Copy'; }, 1500);
+    }
+
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(() => {
+        copyLinkBtn.textContent = 'Copied';
+        setTimeout(() => { copyLinkBtn.textContent = 'Copy'; }, 1500);
+      }).catch(fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
+  });
+
+  // ---- Tasks: one-time claim per task, persists via localStorage (falls back to memory) ----
+  const tasksOverlay = document.getElementById('tasks-overlay');
+  const tasksCloseBtn = document.getElementById('tasks-close-btn');
+  const TASK_REWARD = 2; // G/h per task
+  const taskButtons = document.querySelectorAll('.task-btn');
+
+  function taskKey(id) { return 'gram_task_' + id; }
+
+  function applyTaskState(btn) {
+    const id = btn.getAttribute('data-task-btn');
+    if (storeGet(taskKey(id)) === 'done') {
+      btn.textContent = 'Claimed';
+      btn.classList.add('claimed');
+    }
+  }
+
+  taskButtons.forEach(applyTaskState);
+
+  // If any tasks were already claimed before this page load, restore speed accordingly
+  (function restoreSpeedFromTasks() {
+    let bonus = 0;
+    taskButtons.forEach(btn => {
+      const id = btn.getAttribute('data-task-btn');
+      if (storeGet(taskKey(id)) === 'done') bonus += TASK_REWARD;
+    });
+    speed = BASE_SPEED + bonus;
+    refreshSpeedDisplay();
+  })();
+
+  taskButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-task-btn');
+      if (storeGet(taskKey(id)) === 'done') return;
+      const link = btn.getAttribute('data-link');
+      window.open(link, '_blank');
+
+      storeSet(taskKey(id), 'done');
+      btn.textContent = 'Claimed';
+      btn.classList.add('claimed');
+
+      speed += TASK_REWARD;
+      refreshSpeedDisplay();
+    });
+  });
+
+  tasksBtn.addEventListener('click', () => {
+    tasksOverlay.classList.add('visible');
+  });
+
+  tasksCloseBtn.addEventListener('click', () => {
+    tasksOverlay.classList.remove('visible');
+  });
+
+  // ---- contact developer / request a task, both open the dev's Telegram ----
+  const DEVELOPER_TG_LINK = 'https://t.me/Davidm10501';
+  const devBtn = document.getElementById('dev-btn');
+  const addTasksBtn = document.getElementById('add-tasks-btn');
+
+  devBtn.addEventListener('click', () => {
+    window.open(DEVELOPER_TG_LINK, '_blank');
+  });
+
+  addTasksBtn.addEventListener('click', () => {
+    window.open(DEVELOPER_TG_LINK, '_blank');
+  });
+
+  // ---- restore balance + mining state on load (survives closing/reopening the app) ----
+  (function restoreAppState() {
+    const storedBalance = parseFloat(storeGet('gram_balance'));
+    if (!isNaN(storedBalance)) {
+      balance = storedBalance;
+      balanceEl.textContent = balance.toFixed(7) + ' GRAM';
+    }
+
+    if (storeGet('gram_mining_active') === '1') {
+      miningStarted = true;
+      const storedStart = parseFloat(storeGet('gram_accrual_start'));
+      accrualStart = !isNaN(storedStart) ? storedStart : Date.now();
+
+      idleScreen.classList.remove('visible');
+      miningScreen.classList.add('visible');
+      refreshSpeedDisplay();
+      beginMiningLoop();
+    }
+  })();
+</script>
+
+</body>
+</html>
